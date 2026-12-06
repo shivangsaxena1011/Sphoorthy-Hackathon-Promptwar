@@ -36,6 +36,7 @@ app.include_router(dashboard.router)
 app.include_router(incidents.router)
 
 
+@app.get("/")
 @app.get("/api/health")
 def health_check():
     return {
