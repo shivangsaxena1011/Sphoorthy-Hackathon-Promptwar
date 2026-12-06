@@ -1,10 +1,37 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const DEFAULT_PROD_API = "https://sphoorthy-hackathon-promptwar-1.onrender.com";
+
+function getApiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, "");
+  }
+  if (typeof window !== "undefined" && !["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+    return DEFAULT_PROD_API;
+  }
+  return "http://localhost:8000";
+}
+
+const TOKEN_STORAGE_KEY = "scamshield_session_token";
+
+function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+function setStoredToken(token?: string | null): void {
+  if (typeof window === "undefined") return;
+  if (token) {
+    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } else {
+    window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+}
 
 export interface User {
   id: string;
   email: string;
   full_name: string;
   role: string;
+  access_token?: string | null;
 }
 
 export interface EvidenceItem {
@@ -79,14 +106,22 @@ export interface DashboardMetrics {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    credentials: "include",
-    headers: {
-      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-      ...(init?.headers || {}),
-    },
-  });
+  const apiBase = getApiBase();
+  const token = getStoredToken();
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase}${path}`, {
+      ...init,
+      credentials: "include",
+      headers: {
+        ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(init?.headers || {}),
+      },
+    });
+  } catch {
+    throw new Error(`Unable to reach backend at ${apiBase}. If using Render free tier, wait 30s for cold start and retry.`);
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
     throw new Error(err.detail || `Request failed (${res.status})`);
@@ -95,17 +130,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  register: (email: string, full_name: string, password: string) =>
-    request<User>("/api/auth/register", {
+  register: async (email: string, full_name: string, password: string) => {
+    const user = await request<User>("/api/auth/register", {
       method: "POST",
       body: JSON.stringify({ email, full_name, password }),
-    }),
-  login: (email: string, password: string) =>
-    request<User>("/api/auth/login", {
+    });
+    if (user.access_token) setStoredToken(user.access_token);
+    return user;
+  },
+  login: async (email: string, password: string) => {
+    const user = await request<User>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
-    }),
-  logout: () => request<{ status: string }>("/api/auth/logout", { method: "POST" }),
+    });
+    if (user.access_token) setStoredToken(user.access_token);
+    return user;
+  },
+  logout: async () => {
+    try {
+      return await request<{ status: string }>("/api/auth/logout", { method: "POST" });
+    } finally {
+      setStoredToken(null);
+    }
+  },
   me: () => request<User>("/api/auth/me"),
   analyzeText: (content: string, scan_type: string) =>
     request<ScanResult>("/api/scans/analyze", {

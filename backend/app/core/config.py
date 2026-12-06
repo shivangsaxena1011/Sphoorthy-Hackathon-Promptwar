@@ -15,9 +15,12 @@ class Settings(BaseSettings):
     # Security & Sessions
     SECRET_KEY: str = os.getenv("SECRET_KEY", "dev-only-change-in-production-scamshield-key")
     SESSION_EXPIRE_HOURS: int = 24
-    COOKIE_SECURE: bool = False  # True in production over HTTPS
-    COOKIE_SAMESITE: str = "lax"
-    ALLOWED_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+    COOKIE_SECURE: bool = bool(os.getenv("RENDER") or os.getenv("ENVIRONMENT") == "production")
+    COOKIE_SAMESITE: str = "none" if (os.getenv("RENDER") or os.getenv("ENVIRONMENT") == "production") else "lax"
+    ALLOWED_ORIGINS: str = (
+        "http://localhost:3000,http://127.0.0.1:3000,"
+        "https://sphoorthy-hackathon-promptwar.vercel.app"
+    )
 
     # Upload & Retention Limits
     MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024  # 5 MB

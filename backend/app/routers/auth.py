@@ -35,6 +35,7 @@ class UserResponse(BaseModel):
     email: str
     full_name: str
     role: str
+    access_token: str | None = None
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -58,7 +59,7 @@ def register(payload: RegisterRequest, request: Request, response: Response, db:
     _set_auth_cookies(response, raw_token, session.csrf_token)
     db.add(AuditEvent(user_id=user.id, event_type="user_registered", ip_address=get_client_ip(request)))
     db.commit()
-    return UserResponse(id=user.id, email=user.email, full_name=user.full_name, role=user.role)
+    return UserResponse(id=user.id, email=user.email, full_name=user.full_name, role=user.role, access_token=raw_token)
 
 
 @router.post("/login", response_model=UserResponse)
@@ -76,23 +77,29 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
     _set_auth_cookies(response, raw_token, session.csrf_token)
     db.add(AuditEvent(user_id=user.id, event_type="login_success", ip_address=ip))
     db.commit()
-    return UserResponse(id=user.id, email=user.email, full_name=user.full_name, role=user.role)
+    return UserResponse(id=user.id, email=user.email, full_name=user.full_name, role=user.role, access_token=raw_token)
 
 
 @router.post("/logout")
 def logout(
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
     session_cookie: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
 ):
-    if session_cookie:
-        token_hash = hash_token(session_cookie)
+    raw_token = session_cookie
+    if not raw_token:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            raw_token = auth_header.split(" ", 1)[1].strip()
+    if raw_token:
+        token_hash = hash_token(raw_token)
         session = db.query(UserSession).filter(UserSession.token_hash == token_hash).first()
         if session:
             session.revoked = True
             db.commit()
-    response.delete_cookie(SESSION_COOKIE_NAME)
-    response.delete_cookie(CSRF_COOKIE_NAME)
+    response.delete_cookie(SESSION_COOKIE_NAME, httponly=True, secure=settings.COOKIE_SECURE, samesite=settings.COOKIE_SAMESITE)
+    response.delete_cookie(CSRF_COOKIE_NAME, httponly=False, secure=settings.COOKIE_SECURE, samesite=settings.COOKIE_SAMESITE)
     return {"status": "logged_out"}
 
 
