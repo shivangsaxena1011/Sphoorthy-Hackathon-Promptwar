@@ -124,7 +124,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
-    throw new Error(err.detail || `Request failed (${res.status})`);
+    const msg =
+      typeof err.detail === "string"
+        ? err.detail
+        : Array.isArray(err.detail) && err.detail[0]?.msg
+          ? String(err.detail[0].msg)
+          : `Request failed (${res.status})`;
+    throw new Error(msg);
   }
   return res.json() as Promise<T>;
 }

@@ -239,7 +239,18 @@ export default function HomePage() {
           </nav>
 
           <button
-            onClick={() => api.logout().then(() => setUser(null))}
+            onClick={() =>
+              api.logout().then(() => {
+                setUser(null);
+                setAuthMode("login");
+                setEmail("");
+                setFullName("");
+                setPassword("");
+                setAuthError(null);
+                setActiveTab("scanner");
+                setScanResult(null);
+              })
+            }
             className="flex items-center gap-1.5 rounded-lg border border-slate-800 px-3 py-1.5 text-xs text-slate-400 hover:text-white"
           >
             <LogOut className="h-3.5 w-3.5" />
