@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 :root {
-  --bg-primary: #060913;
-  --bg-surface: #0b1120;
-  --border-subtle: rgba(148, 163, 184, 0.14);
+  --bg-primary: #090d16;
+  --bg-surface: #0f1623;
+  --border-subtle: rgba(148, 163, 184, 0.12);
 }
 
 body {

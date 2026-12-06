@@ -1,16 +1,32 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  Shield,
-  Search,
-  LayoutDashboard,
-  History,
-  LifeBuoy,
-  LogOut,
-  Upload,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  Cell,
+} from "recharts";
+import {
   AlertCircle,
+  CheckSquare,
+  ChevronLeft,
+  ChevronRight,
+  History,
+  LayoutDashboard,
+  LifeBuoy,
   Loader2,
+  LogOut,
+  Search,
+  ShieldCheck,
+  Square,
+  Upload,
+  X,
 } from "lucide-react";
 import { api, type DashboardMetrics, type ScanResult, type User } from "@/services/api";
 import { ScanResultView } from "@/components/ScanResultView";
@@ -19,7 +35,7 @@ type Tab = "scanner" | "dashboard" | "history" | "prevention";
 
 const DEMO_SAMPLES: Record<string, { label: string; type: string; content: string }> = {
   recruitment: {
-    label: "Fake Recruitment Offer",
+    label: "Fake Job Offer",
     type: "recruitment",
     content:
       "Congratulations! You are selected for Software Engineer at TechNova Solutions with direct joining and no interview. Please pay a refundable registration fee of Rs 2500 to hr.technova.hiring@gmail.com to receive your offer letter.",
@@ -31,17 +47,19 @@ const DEMO_SAMPLES: Record<string, { label: string; type: string; content: strin
       "URGENT: Your SBI bank account will be suspended within 24 hours due to incomplete KYC update. Share your OTP and verify your password immediately at http://sbi-kyc-update.xyz/login",
   },
   url: {
-    label: "Suspicious Lookalike URL",
+    label: "Lookalike URL",
     type: "url",
     content: "http://paypal-secure-verify.xyz/auth",
   },
   fake_offer: {
-    label: "Fake QR / Prize Scam",
+    label: "QR Prize Scam",
     type: "fake_offer",
     content:
       "Congratulations! You have won Rs 50,000 in our lucky draw. Scan QR code to receive money and enter your UPI PIN to unlock the prize.",
   },
 };
+
+const CHART_COLORS = ["#38bdf8", "#818cf8", "#f59e0b", "#f43f5e", "#10b981"];
 
 export default function HomePage() {
   const [user, setUser] = useState<User | null>(null);
@@ -51,6 +69,7 @@ export default function HomePage() {
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
 
   const [activeTab, setActiveTab] = useState<Tab>("scanner");
@@ -62,8 +81,22 @@ export default function HomePage() {
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
 
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
-  const [history, setHistory] = useState<Array<{ scan_id: string; detected_type: string; created_at: string; preview: string; risk_score: number; risk_category: string }>>([]);
+  const [history, setHistory] = useState<
+    Array<{
+      scan_id: string;
+      detected_type: string;
+      created_at: string;
+      preview: string;
+      risk_score: number;
+      risk_category: string;
+    }>
+  >([]);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyFilter, setHistoryFilter] = useState("all");
   const [playbooks, setPlaybooks] = useState<Record<string, string[]>>({});
+  const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({});
+  const [tabError, setTabError] = useState<string | null>(null);
 
   useEffect(() => {
     api
@@ -76,17 +109,37 @@ export default function HomePage() {
   useEffect(() => {
     if (!user) return;
     if (activeTab === "dashboard") {
-      api.getMetrics().then(setMetrics).catch(() => {});
+      api
+        .getMetrics()
+        .then((data) => {
+          setTabError(null);
+          setMetrics(data);
+        })
+        .catch((err) => setTabError(err instanceof Error ? err.message : "Failed to load dashboard"));
     } else if (activeTab === "history") {
-      api.getHistory(1).then((res) => setHistory(res.items)).catch(() => {});
+      api
+        .getHistory(historyPage, historyFilter)
+        .then((res) => {
+          setTabError(null);
+          setHistory(res.items);
+          setHistoryTotal(res.total);
+        })
+        .catch((err) => setTabError(err instanceof Error ? err.message : "Failed to load history"));
     } else if (activeTab === "prevention") {
-      api.getPlaybooks().then((res) => setPlaybooks(res.playbooks)).catch(() => {});
+      api
+        .getPlaybooks()
+        .then((res) => {
+          setTabError(null);
+          setPlaybooks(res.playbooks);
+        })
+        .catch((err) => setTabError(err instanceof Error ? err.message : "Failed to load playbooks"));
     }
-  }, [user, activeTab]);
+  }, [user, activeTab, historyPage, historyFilter]);
 
   async function handleAuth(e: React.FormEvent) {
     e.preventDefault();
     setAuthError(null);
+    setAuthLoading(true);
     try {
       const u =
         authMode === "login"
@@ -95,6 +148,8 @@ export default function HomePage() {
       setUser(u);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Authentication failed");
+    } finally {
+      setAuthLoading(false);
     }
   }
 
@@ -127,92 +182,113 @@ export default function HomePage() {
     }
   }
 
+  function toggleChecklistStep(key: string) {
+    setCheckedSteps((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
   if (!authChecked) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#060913]">
-        <Loader2 className="h-8 w-8 animate-spin text-cyan-400" />
+      <div className="flex min-h-screen items-center justify-center bg-[#090D16]">
+        <Loader2 className="h-6 w-6 animate-spin text-sky-400" />
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#060913] px-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0B1120] p-8 shadow-2xl">
-          <div className="mb-6 flex items-center gap-3">
-            <img
+      <div className="flex min-h-screen items-center justify-center bg-[#090D16] px-4">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
+          className="w-full max-w-md rounded-2xl border border-slate-800/90 bg-[#0F1623] p-8 shadow-2xl"
+        >
+          <div className="mb-7 flex items-center gap-3.5">
+            <Image
               src="/logo.png"
               alt="ScamShield AI Logo"
-              className="h-11 w-11 rounded-xl object-cover ring-1 ring-cyan-500/30 shadow-lg shadow-cyan-500/10"
+              width={44}
+              height={44}
+              className="rounded-xl object-cover ring-1 ring-slate-700"
             />
             <div>
-              <h1 className="text-xl font-bold text-white">ScamShield AI</h1>
-              <p className="text-xs text-slate-400">Detect, Explain & Prevent Digital Scams</p>
+              <h1 className="text-lg font-semibold tracking-tight text-white">ScamShield AI</h1>
+              <p className="text-xs text-slate-400">Digital Scam Detection & Prevention</p>
             </div>
           </div>
 
           <form onSubmit={handleAuth} className="space-y-4">
             {authMode === "register" && (
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">Full Name</label>
+                <label className="mb-1.5 block text-xs font-medium text-slate-300">Full Name</label>
                 <input
                   type="text"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-[#060913] px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:border-sky-500 focus:outline-none"
                   placeholder="Alex Mercer"
                 />
               </div>
             )}
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">Email</label>
+              <label className="mb-1.5 block text-xs font-medium text-slate-300">Email</label>
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-[#060913] px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none"
-                placeholder="analyst@scamshield.local"
+                className="w-full rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:border-sky-500 focus:outline-none"
+                placeholder="analyst@example.com"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">Password</label>
+              <label className="mb-1.5 block text-xs font-medium text-slate-300">Password</label>
               <input
                 type="password"
                 required
                 minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-[#060913] px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-800 bg-[#090D16] px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:border-sky-500 focus:outline-none"
                 placeholder="••••••••"
               />
             </div>
+
             {authError && (
-              <div className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+              <div className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
                 <AlertCircle className="h-4 w-4 shrink-0" />
-                {authError}
+                <span>{authError}</span>
               </div>
             )}
-            <button
+
+            <motion.button
+              whileTap={{ scale: 0.985 }}
               type="submit"
-              className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-cyan-600 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
+              disabled={authLoading}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600 py-2.5 text-sm font-medium text-white transition hover:bg-sky-500 disabled:opacity-50"
             >
+              {authLoading && <Loader2 className="h-4 w-4 animate-spin" />}
               {authMode === "login" ? "Sign In" : "Create Account"}
-            </button>
+            </motion.button>
           </form>
 
-          <div className="mt-4">
-            <button
-              type="button"
-              onClick={handleDemoLogin}
-              disabled={demoLoading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 py-2.5 text-sm font-medium text-cyan-300 transition hover:bg-cyan-500/20 disabled:opacity-50"
-            >
-              {demoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Shield className="h-4 w-4" />}
-              {demoLoading ? "Signing into Demo..." : "Try Demo Account (1-Click)"}
-            </button>
+          <div className="my-4 flex items-center gap-3">
+            <div className="h-px flex-1 bg-slate-800" />
+            <span className="text-[11px] uppercase tracking-wider text-slate-500">or</span>
+            <div className="h-px flex-1 bg-slate-800" />
           </div>
+
+          <motion.button
+            whileTap={{ scale: 0.985 }}
+            type="button"
+            onClick={handleDemoLogin}
+            disabled={demoLoading}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-[#090D16] py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800/60 disabled:opacity-50"
+          >
+            {demoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4 text-sky-400" />}
+            {demoLoading ? "Signing into Demo..." : "Try Demo Account (1-Click)"}
+          </motion.button>
 
           <button
             type="button"
@@ -220,35 +296,37 @@ export default function HomePage() {
               setAuthMode(authMode === "login" ? "register" : "login");
               setAuthError(null);
             }}
-            className="mt-4 w-full text-center text-xs text-slate-400 hover:text-cyan-400"
+            className="mt-5 w-full text-center text-xs text-slate-400 transition hover:text-slate-200"
           >
             {authMode === "login" ? "Need an account? Register" : "Already registered? Sign In"}
           </button>
-        </div>
+        </motion.div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#060913]">
+    <div className="min-h-screen bg-[#090D16]">
       {/* Top Navigation */}
-      <header className="border-b border-slate-800/80 bg-[#0B1120]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
+      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-[#0F1623]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
-            <img
+            <Image
               src="/logo.png"
               alt="ScamShield AI Logo"
-              className="h-9 w-9 rounded-xl object-cover ring-1 ring-cyan-500/30"
+              width={34}
+              height={34}
+              className="rounded-lg object-cover ring-1 ring-slate-700"
             />
-            <div>
-              <span className="text-base font-bold text-white">ScamShield AI</span>
-              <span className="ml-2 rounded bg-slate-800 px-2 py-0.5 text-[10px] uppercase tracking-wider text-cyan-300">
-                Intelligence Platform
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold tracking-tight text-white">ScamShield AI</span>
+              <span className="hidden rounded border border-slate-800 bg-[#090D16] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-slate-400 sm:inline-block">
+                Threat Intelligence
               </span>
             </div>
           </div>
 
-          <nav className="flex items-center gap-1">
+          <nav className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1">
             {[
               { id: "scanner", label: "Scanner", icon: Search },
               { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -258,8 +336,10 @@ export default function HomePage() {
               <button
                 key={id}
                 onClick={() => setActiveTab(id as Tab)}
-                className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  activeTab === id ? "bg-slate-800 text-cyan-300" : "text-slate-400 hover:text-white"
+                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                  activeTab === id
+                    ? "bg-slate-800 text-white shadow-sm"
+                    : "text-slate-400 hover:text-slate-200"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -279,9 +359,11 @@ export default function HomePage() {
                 setAuthError(null);
                 setActiveTab("scanner");
                 setScanResult(null);
+                setSelectedFile(null);
+                setContent("");
               })
             }
-            className="flex items-center gap-1.5 rounded-lg border border-slate-800 px-3 py-1.5 text-xs text-slate-400 hover:text-white"
+            className="flex items-center gap-1.5 rounded-lg border border-slate-800 px-3 py-1.5 text-xs text-slate-400 transition hover:border-slate-700 hover:text-white"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sign Out
@@ -290,183 +372,395 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-8">
-        {activeTab === "scanner" && (
-          <div className="space-y-8">
-            <div className="rounded-2xl border border-slate-800 bg-[#0B1120] p-6">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-semibold text-white">Universal Scam Scanner</h2>
-                  <p className="text-xs text-slate-400">
-                    Analyze suspicious messages, URLs, emails, recruitment offers, or upload PDF/image offer letters.
-                  </p>
+        {tabError && (
+          <div className="mb-6 flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{tabError}</span>
+          </div>
+        )}
+
+        <AnimatePresence mode="wait">
+          {activeTab === "scanner" && (
+            <motion.div
+              key="scanner"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-6"
+            >
+              <div className="rounded-xl border border-slate-800/80 bg-[#0F1623] p-6">
+                <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <div>
+                    <h2 className="text-base font-semibold text-white">Universal Scam Scanner</h2>
+                    <p className="text-xs text-slate-400">
+                      Paste a message, URL, email, or recruitment offer—or upload a PDF/image offer letter.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-[11px] text-slate-500">Samples:</span>
+                    {Object.entries(DEMO_SAMPLES).map(([key, sample]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          setSelectedFile(null);
+                          setScanType(sample.type);
+                          setContent(sample.content);
+                        }}
+                        className="rounded-md border border-slate-800 bg-[#090D16] px-2.5 py-1 text-[11px] text-slate-300 transition hover:border-slate-600 hover:text-white"
+                      >
+                        {sample.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(DEMO_SAMPLES).map(([key, sample]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        setSelectedFile(null);
-                        setScanType(sample.type);
-                        setContent(sample.content);
-                      }}
-                      className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300"
+
+                <form onSubmit={handleScan} className="space-y-4">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: "auto", label: "Auto-Detect" },
+                      { id: "phishing", label: "Phishing / SMS" },
+                      { id: "url", label: "URL / Website" },
+                      { id: "recruitment", label: "Recruitment Offer" },
+                      { id: "email", label: "Email / .eml" },
+                      { id: "fake_offer", label: "Fake Offer / QR" },
+                    ].map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setScanType(cat.id)}
+                        className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                          scanType === cat.id
+                            ? "border border-sky-500/40 bg-sky-500/10 text-sky-300"
+                            : "border border-slate-800 bg-[#090D16] text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <textarea
+                    rows={5}
+                    value={content}
+                    onChange={(e) => {
+                      setContent(e.target.value);
+                      if (e.target.value) setSelectedFile(null);
+                    }}
+                    placeholder="Paste suspicious text, URL, email headers + body, or recruitment offer here..."
+                    className="w-full rounded-lg border border-slate-800 bg-[#090D16] p-4 text-sm text-slate-100 placeholder-slate-600 focus:border-sky-500 focus:outline-none"
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-2">
+                      <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-700 bg-[#090D16] px-3.5 py-2 text-xs text-slate-300 transition hover:border-slate-500">
+                        <Upload className="h-3.5 w-3.5 text-sky-400" />
+                        <span>{selectedFile ? selectedFile.name : "Upload PDF / PNG / JPEG (max 5 MB)"}</span>
+                        <input
+                          type="file"
+                          accept=".pdf,image/png,image/jpeg"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] || null;
+                            setSelectedFile(f);
+                          }}
+                        />
+                      </label>
+                      {selectedFile && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedFile(null)}
+                          title="Clear selected file"
+                          className="rounded-lg border border-slate-800 bg-[#090D16] p-2 text-slate-400 hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <motion.button
+                      whileTap={{ scale: 0.985 }}
+                      type="submit"
+                      disabled={scanning || (!content.trim() && !selectedFile)}
+                      className="flex items-center gap-2 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-sky-500 disabled:opacity-50"
                     >
-                      Demo: {sample.label}
-                    </button>
-                  ))}
+                      {scanning && <Loader2 className="h-4 w-4 animate-spin" />}
+                      {scanning ? "Analyzing..." : "Run Scam Analysis"}
+                    </motion.button>
+                  </div>
+
+                  {scanError && (
+                    <div className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>{scanError}</span>
+                    </div>
+                  )}
+                </form>
+              </div>
+
+              {scanResult && <ScanResultView result={scanResult} />}
+            </motion.div>
+          )}
+
+          {activeTab === "dashboard" && (
+            <motion.div
+              key="dashboard"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-6"
+            >
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-xl border border-slate-800/80 bg-[#0F1623] p-5">
+                  <div className="text-xs text-slate-400">Total Scans</div>
+                  <div className="mt-1.5 text-3xl font-bold tabular-nums text-white">
+                    {metrics?.total_scans ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-800/80 bg-[#0F1623] p-5">
+                  <div className="text-xs text-slate-400">High-Risk Detections</div>
+                  <div className="mt-1.5 text-3xl font-bold tabular-nums text-rose-400">
+                    {metrics?.high_risk_detections ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-800/80 bg-[#0F1623] p-5">
+                  <div className="text-xs text-slate-400">Active Categories</div>
+                  <div className="mt-1.5 text-3xl font-bold tabular-nums text-sky-400">
+                    {metrics?.categories.length ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-800/80 bg-[#0F1623] p-5">
+                  <div className="text-xs text-slate-400">Recent Scans</div>
+                  <div className="mt-1.5 text-3xl font-bold tabular-nums text-slate-200">
+                    {metrics?.recent_scans.length ?? 0}
+                  </div>
                 </div>
               </div>
 
-              <form onSubmit={handleScan} className="space-y-4">
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    { id: "auto", label: "Auto-Detect" },
-                    { id: "phishing", label: "Phishing / SMS" },
-                    { id: "url", label: "URL / Website" },
-                    { id: "recruitment", label: "Recruitment Offer" },
-                    { id: "email", label: "Email / .eml" },
-                    { id: "fake_offer", label: "Fake Offer / QR" },
-                  ].map((cat) => (
+              <div className="grid gap-6 lg:grid-cols-2">
+                <div className="rounded-xl border border-slate-800/80 bg-[#0F1623] p-6">
+                  <h3 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Scans by Category
+                  </h3>
+                  {!metrics || metrics.categories.length === 0 ? (
+                    <p className="py-12 text-center text-sm text-slate-500">
+                      No scan data yet. Run an analysis in the Scanner tab.
+                    </p>
+                  ) : (
+                    <div className="h-56 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={metrics.categories}>
+                          <XAxis dataKey="category" stroke="#64748b" fontSize={12} />
+                          <YAxis stroke="#64748b" fontSize={12} allowDecimals={false} />
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: "#090D16",
+                              border: "1px solid #1e293b",
+                              borderRadius: "8px",
+                              fontSize: "12px",
+                            }}
+                          />
+                          <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+                            {metrics.categories.map((_, idx) => (
+                              <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-slate-800/80 bg-[#0F1623] p-6">
+                  <h3 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Recent Activity
+                  </h3>
+                  {!metrics || metrics.recent_scans.length === 0 ? (
+                    <p className="py-12 text-center text-sm text-slate-500">
+                      No recent activity recorded.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {metrics.recent_scans.map((s) => (
+                        <button
+                          key={s.scan_id}
+                          onClick={() => {
+                            api.getScanDetail(s.scan_id).then((res) => {
+                              setScanResult(res);
+                              setActiveTab("scanner");
+                            });
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg border border-slate-800 bg-[#090D16] px-4 py-3 text-left transition hover:border-slate-700"
+                        >
+                          <div>
+                            <div className="text-xs font-medium uppercase text-sky-400">
+                              {s.detected_type.replace("_", " ")}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {new Date(s.created_at).toLocaleString()}
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-sm font-semibold tabular-nums text-white">
+                              {s.risk_score}/100
+                            </div>
+                            <div className="text-[11px] text-slate-400">{s.risk_category}</div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {activeTab === "history" && (
+            <motion.div
+              key="history"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="rounded-xl border border-slate-800/80 bg-[#0F1623] p-6"
+            >
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-base font-semibold text-white">Scan History</h2>
+                <div className="flex flex-wrap gap-1.5">
+                  {["all", "phishing", "url", "recruitment", "email", "fake_offer"].map((f) => (
                     <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setScanType(cat.id)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                        scanType === cat.id
-                          ? "bg-violet-600/20 text-violet-300 border border-violet-500/40"
-                          : "border border-slate-800 bg-[#060913] text-slate-400 hover:text-white"
+                      key={f}
+                      onClick={() => {
+                        setHistoryFilter(f);
+                        setHistoryPage(1);
+                      }}
+                      className={`rounded-md px-2.5 py-1 text-xs capitalize transition ${
+                        historyFilter === f
+                          ? "border border-sky-500/40 bg-sky-500/10 text-sky-300"
+                          : "border border-slate-800 bg-[#090D16] text-slate-400 hover:text-white"
                       }`}
                     >
-                      {cat.label}
+                      {f.replace("_", " ")}
                     </button>
                   ))}
                 </div>
+              </div>
 
-                <textarea
-                  rows={5}
-                  value={content}
-                  onChange={(e) => {
-                    setContent(e.target.value);
-                    if (e.target.value) setSelectedFile(null);
-                  }}
-                  placeholder="Paste suspicious text, URL, email headers + body, or recruitment offer here..."
-                  className="w-full rounded-xl border border-slate-800 bg-[#060913] p-4 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
-                />
-
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-700 bg-[#060913] px-4 py-2 text-xs text-slate-300 hover:border-cyan-500/50">
-                    <Upload className="h-4 w-4 text-cyan-400" />
-                    {selectedFile ? selectedFile.name : "Upload PDF / PNG / JPEG (max 5 MB)"}
-                    <input
-                      type="file"
-                      accept=".pdf,image/png,image/jpeg"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0] || null;
-                        setSelectedFile(f);
+              {history.length === 0 ? (
+                <p className="py-10 text-center text-sm text-slate-500">
+                  No scans recorded for this filter.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {history.map((item) => (
+                    <button
+                      key={item.scan_id}
+                      onClick={() => {
+                        api.getScanDetail(item.scan_id).then((res) => {
+                          setScanResult(res);
+                          setActiveTab("scanner");
+                        });
                       }}
-                    />
-                  </label>
-
-                  <button
-                    type="submit"
-                    disabled={scanning || (!content.trim() && !selectedFile)}
-                    className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
-                  >
-                    {scanning && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {scanning ? "Analyzing..." : "Run Scam Analysis"}
-                  </button>
-                </div>
-
-                {scanError && (
-                  <div className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                    {scanError}
-                  </div>
-                )}
-              </form>
-            </div>
-
-            {scanResult && <ScanResultView result={scanResult} />}
-          </div>
-        )}
-
-        {activeTab === "dashboard" && (
-          <div className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-slate-800 bg-[#0B1120] p-5">
-                <div className="text-xs text-slate-400">Total Scans</div>
-                <div className="mt-1 text-3xl font-bold text-white">{metrics?.total_scans ?? 0}</div>
-              </div>
-              <div className="rounded-2xl border border-slate-800 bg-[#0B1120] p-5">
-                <div className="text-xs text-slate-400">High-Risk Detections</div>
-                <div className="mt-1 text-3xl font-bold text-rose-400">{metrics?.high_risk_detections ?? 0}</div>
-              </div>
-              <div className="rounded-2xl border border-slate-800 bg-[#0B1120] p-5">
-                <div className="text-xs text-slate-400">Active Categories</div>
-                <div className="mt-1 text-3xl font-bold text-cyan-400">{metrics?.categories.length ?? 0}</div>
-              </div>
-              <div className="rounded-2xl border border-slate-800 bg-[#0B1120] p-5">
-                <div className="text-xs text-slate-400">Recent Scans</div>
-                <div className="mt-1 text-3xl font-bold text-violet-400">{metrics?.recent_scans.length ?? 0}</div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === "history" && (
-          <div className="rounded-2xl border border-slate-800 bg-[#0B1120] p-6">
-            <h2 className="mb-4 text-lg font-semibold text-white">Scan History</h2>
-            {history.length === 0 ? (
-              <p className="text-sm text-slate-400">No scans recorded yet. Run your first scan in the Scanner tab.</p>
-            ) : (
-              <div className="space-y-3">
-                {history.map((item) => (
-                  <div
-                    key={item.scan_id}
-                    onClick={() => {
-                      api.getScanDetail(item.scan_id).then((res) => {
-                        setScanResult(res);
-                        setActiveTab("scanner");
-                      });
-                    }}
-                    className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-[#060913] p-4 hover:border-cyan-500/40"
-                  >
-                    <div className="space-y-1">
-                      <div className="text-xs font-semibold uppercase text-cyan-300">{item.detected_type}</div>
-                      <div className="text-sm text-slate-200">{item.preview}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-lg font-bold text-white">{item.risk_score}/100</div>
-                      <div className="text-xs text-slate-400">{item.risk_category}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {activeTab === "prevention" && (
-          <div className="grid gap-6 md:grid-cols-2">
-            {Object.entries(playbooks).map(([key, steps]) => (
-              <div key={key} className="rounded-2xl border border-slate-800 bg-[#0B1120] p-6">
-                <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-cyan-300">
-                  If you {key.replace("_", " ")}
-                </h3>
-                <ul className="space-y-2 text-sm text-slate-300">
-                  {steps.map((s, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-violet-400" />
-                      <span>{s}</span>
-                    </li>
+                      className="flex w-full items-center justify-between gap-4 rounded-lg border border-slate-800 bg-[#090D16] p-4 text-left transition hover:border-slate-700"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="text-xs font-medium uppercase text-sky-400">
+                          {item.detected_type.replace("_", " ")}
+                        </div>
+                        <div className="truncate text-sm text-slate-200">{item.preview}</div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="text-base font-bold tabular-nums text-white">
+                          {item.risk_score}/100
+                        </div>
+                        <div className="text-xs text-slate-400">{item.risk_category}</div>
+                      </div>
+                    </button>
                   ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
+                </div>
+              )}
+
+              {historyTotal > 15 && (
+                <div className="mt-5 flex items-center justify-between border-t border-slate-800 pt-4 text-xs text-slate-400">
+                  <span>
+                    Page {historyPage} of {Math.ceil(historyTotal / 15)}
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      disabled={historyPage <= 1}
+                      onClick={() => setHistoryPage((p) => p - 1)}
+                      className="flex items-center gap-1 rounded border border-slate-800 px-2.5 py-1 hover:text-white disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" /> Prev
+                    </button>
+                    <button
+                      disabled={historyPage * 15 >= historyTotal}
+                      onClick={() => setHistoryPage((p) => p + 1)}
+                      className="flex items-center gap-1 rounded border border-slate-800 px-2.5 py-1 hover:text-white disabled:opacity-40"
+                    >
+                      Next <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          )}
+
+          {activeTab === "prevention" && (
+            <motion.div
+              key="prevention"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="grid gap-5 md:grid-cols-2"
+            >
+              {Object.entries(playbooks).map(([key, steps]) => {
+                const completedCount = steps.filter((_, idx) => checkedSteps[`${key}:${idx}`]).length;
+                return (
+                  <div key={key} className="rounded-xl border border-slate-800/80 bg-[#0F1623] p-6">
+                    <div className="mb-4 flex items-center justify-between">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-sky-400">
+                        If you {key.replace("_", " ")}
+                      </h3>
+                      <span className="text-xs tabular-nums text-slate-500">
+                        {completedCount}/{steps.length} done
+                      </span>
+                    </div>
+                    <ul className="space-y-2.5 text-sm">
+                      {steps.map((s, idx) => {
+                        const stepKey = `${key}:${idx}`;
+                        const done = !!checkedSteps[stepKey];
+                        return (
+                          <li key={idx}>
+                            <button
+                              type="button"
+                              onClick={() => toggleChecklistStep(stepKey)}
+                              className={`flex w-full items-start gap-2.5 rounded-lg border p-2.5 text-left transition ${
+                                done
+                                  ? "border-emerald-500/20 bg-emerald-500/5 text-slate-400 line-through"
+                                  : "border-slate-800 bg-[#090D16] text-slate-300 hover:border-slate-700"
+                              }`}
+                            >
+                              {done ? (
+                                <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                              ) : (
+                                <Square className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+                              )}
+                              <span>{s}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
     </div>
   );
