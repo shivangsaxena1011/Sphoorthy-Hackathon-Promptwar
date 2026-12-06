@@ -97,45 +97,6 @@ ScamShield-AI/
 
 ---
 
-## 🚀 Local Development
-
-### 1. Backend (FastAPI)
-```bash
-cd backend
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
-
-### 2. Frontend (Next.js)
-```bash
-cd frontend
-npm install
-npm run dev
-```
-Open `http://localhost:3000`.
-
-### 3. Docker Compose (Backend + PostgreSQL)
-```bash
-docker compose up --build
-```
-
----
-
-## 🧪 Testing
-
-```bash
-# Backend tests (auth, user isolation, SSRF guard, MIME spoofing, synthetic corpus evaluation)
-cd backend
-pytest -v
-
-# Frontend lint & production build
-cd frontend
-npm run lint
-npm run build
-```
-
----
-
 ## 📄 Documentation
 
 - [Source Code Audit](docs/SOURCE_AUDIT.md)
