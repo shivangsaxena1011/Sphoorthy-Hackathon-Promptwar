@@ -5,6 +5,9 @@ export const metadata: Metadata = {
   title: "ScamShield AI — Digital Scam Detection, Explanation & Prevention",
   description:
     "Unified AI-powered digital scam detection, explainable risk assessment, and incident prevention platform.",
+  icons: {
+    icon: "/logo.png",
+  },
 };
 
 export default function RootLayout({

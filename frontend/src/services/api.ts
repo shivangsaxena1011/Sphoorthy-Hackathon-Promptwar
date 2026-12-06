@@ -152,6 +152,11 @@ export const api = {
     if (user.access_token) setStoredToken(user.access_token);
     return user;
   },
+  demoLogin: async () => {
+    const user = await request<User>("/api/auth/demo", { method: "POST" });
+    if (user.access_token) setStoredToken(user.access_token);
+    return user;
+  },
   logout: async () => {
     try {
       return await request<{ status: string }>("/api/auth/logout", { method: "POST" });

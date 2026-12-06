@@ -51,6 +51,7 @@ export default function HomePage() {
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
+  const [demoLoading, setDemoLoading] = useState(false);
 
   const [activeTab, setActiveTab] = useState<Tab>("scanner");
   const [scanType, setScanType] = useState("auto");
@@ -97,6 +98,19 @@ export default function HomePage() {
     }
   }
 
+  async function handleDemoLogin() {
+    setAuthError(null);
+    setDemoLoading(true);
+    try {
+      const u = await api.demoLogin();
+      setUser(u);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Demo login failed");
+    } finally {
+      setDemoLoading(false);
+    }
+  }
+
   async function handleScan(e: React.FormEvent) {
     e.preventDefault();
     setScanError(null);
@@ -126,9 +140,11 @@ export default function HomePage() {
       <div className="flex min-h-screen items-center justify-center bg-[#060913] px-4">
         <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0B1120] p-8 shadow-2xl">
           <div className="mb-6 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-cyan-500">
-              <Shield className="h-5 w-5 text-white" />
-            </div>
+            <img
+              src="/logo.png"
+              alt="ScamShield AI Logo"
+              className="h-11 w-11 rounded-xl object-cover ring-1 ring-cyan-500/30 shadow-lg shadow-cyan-500/10"
+            />
             <div>
               <h1 className="text-xl font-bold text-white">ScamShield AI</h1>
               <p className="text-xs text-slate-400">Detect, Explain & Prevent Digital Scams</p>
@@ -186,6 +202,18 @@ export default function HomePage() {
             </button>
           </form>
 
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={handleDemoLogin}
+              disabled={demoLoading}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 py-2.5 text-sm font-medium text-cyan-300 transition hover:bg-cyan-500/20 disabled:opacity-50"
+            >
+              {demoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Shield className="h-4 w-4" />}
+              {demoLoading ? "Signing into Demo..." : "Try Demo Account (1-Click)"}
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -207,9 +235,11 @@ export default function HomePage() {
       <header className="border-b border-slate-800/80 bg-[#0B1120]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-cyan-500">
-              <Shield className="h-5 w-5 text-white" />
-            </div>
+            <img
+              src="/logo.png"
+              alt="ScamShield AI Logo"
+              className="h-9 w-9 rounded-xl object-cover ring-1 ring-cyan-500/30"
+            />
             <div>
               <span className="text-base font-bold text-white">ScamShield AI</span>
               <span className="ml-2 rounded bg-slate-800 px-2 py-0.5 text-[10px] uppercase tracking-wider text-cyan-300">

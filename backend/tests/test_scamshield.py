@@ -27,6 +27,15 @@ def test_health():
     assert res.json()["status"] == "ok"
 
 
+def test_demo_login():
+    res = client.post("/api/auth/demo")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["email"] == "demo@scamshield.example"
+    assert data["access_token"]
+    client.post("/api/auth/logout")
+
+
 def test_auth_register_login_and_isolation():
     r1 = client.post("/api/auth/register", json={"email": "u1@test.com", "full_name": "User One", "password": "StrongPassword123!"})
     assert r1.status_code == 201

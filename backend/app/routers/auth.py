@@ -80,6 +80,32 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
     return UserResponse(id=user.id, email=user.email, full_name=user.full_name, role=user.role, access_token=raw_token)
 
 
+@router.post("/demo", response_model=UserResponse)
+def demo_login(request: Request, response: Response, db: Session = Depends(get_db)):
+    ip = get_client_ip(request)
+    login_limiter.check(f"demo:{ip}")
+    demo_email = "demo@scamshield.example"
+    user = db.query(User).filter(User.email == demo_email).first()
+    if not user:
+        import secrets
+
+        user = User(
+            email=demo_email,
+            full_name="Demo Analyst",
+            password_hash=hash_password(secrets.token_urlsafe(24)),
+            role="user",
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    raw_token, session = create_user_session(db, user)
+    _set_auth_cookies(response, raw_token, session.csrf_token)
+    db.add(AuditEvent(user_id=user.id, event_type="demo_login", ip_address=ip))
+    db.commit()
+    return UserResponse(id=user.id, email=user.email, full_name=user.full_name, role=user.role, access_token=raw_token)
+
+
 @router.post("/logout")
 def logout(
     request: Request,
