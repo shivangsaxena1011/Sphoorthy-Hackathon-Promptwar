@@ -358,6 +358,9 @@ export default function HomePage() {
                 setPassword("");
                 setAuthError(null);
                 setActiveTab("scanner");
+                setScanType("auto");
+                setScanError(null);
+                setTabError(null);
                 setScanResult(null);
                 setSelectedFile(null);
                 setContent("");
